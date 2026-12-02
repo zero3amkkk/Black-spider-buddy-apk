@@ -1,0 +1,109 @@
+
+name: Build Black Spider Buddy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(command -v sdkmanager)"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Extract Step 2 project
+        run: |
+          unzip -q BlackSpiderBuddy-step2.zip -d source
+          test -f source/BlackSpiderBuddy/settings.gradle.kts
+          test -f source/BlackSpiderBuddy/app/build.gradle.kts
+
+      - name: Validate sprite assets
+        run: |
+          python3 source/BlackSpiderBuddy/tools/validate_assets.py
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Build debug APK
+        working-directory: source/BlackSpiderBuddy
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackSpiderBuddy-debug-apk
+          path: source/BlackSpiderBuddy/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  unit-tests:
+    name: Kotlin unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$(command -v sdkmanager)"
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Extract Step 2 project
+        run: |
+          unzip -q BlackSpiderBuddy-step2.zip -d source
+          test -f source/BlackSpiderBuddy/settings.gradle.kts
+
+      - name: Set up Gradle 8.13
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
+      - name: Run unit tests
+        working-directory: source/BlackSpiderBuddy
+        run: gradle testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: BlackSpiderBuddy-test-report
+          path: source/BlackSpiderBuddy/app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
